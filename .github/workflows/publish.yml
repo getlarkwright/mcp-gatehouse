@@ -1,0 +1,35 @@
+name: Publish to npm
+
+# Runs when a GitHub release is published. npm trusts this exact file through trusted
+# publishing (OIDC), so no npm token is stored anywhere. See RELEASING.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write # lets npm confirm the run comes from this repo and this file
+
+jobs:
+  publish:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      # Pinned to commit hashes: this job can publish, so its actions must not move under it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@11.13.0
+      - name: The release tag must match package.json
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          v=$(node -p 'require("./package.json").version')
+          if [ "$TAG" != "v$v" ]; then echo "Release tag $TAG does not match package.json version $v"; exit 1; fi
+      - run: npm ci
+      - run: npm test
+      - run: npm publish
